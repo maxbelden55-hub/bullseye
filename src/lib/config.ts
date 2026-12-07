@@ -8,7 +8,7 @@ export const MAX_SCORE = ROUNDS * MAX_POINTS_PER_ROUND;
 export const EPOCH = { y: 2026, m: 12, d: 7 };
 
 /** Public URL used in share text. Falls back to the current page. */
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://bullseye-wheat-pi.vercel.app/";
 
 /** Rankings, scaled from the 500-point spec (90/70/50/30%). */
 export const RANKS: { min: number; name: string; blurb: string }[] = [
