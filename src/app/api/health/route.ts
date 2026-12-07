@@ -13,13 +13,22 @@ export async function GET() {
       return k.startsWith("sb_secret_") ? "secret" : k.startsWith("sb_publishable_") ? "publishable (wrong key)" : k.startsWith("eyJ") ? "legacy jwt" : k ? "unknown" : "missing";
     })(),
     adminPassword: !!process.env.ADMIN_PASSWORD,
+    urlShape: (() => {
+      const u = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+      try {
+        const x = new URL(u.trim());
+        return `${x.protocol}//…${x.hostname.endsWith(".supabase.co") ? ".supabase.co" : " (not a supabase.co host)"}${x.pathname !== "/" ? " with extra path " + x.pathname : ""}${u !== u.trim() ? " (has spaces)" : ""}`;
+      } catch {
+        return u ? "not a valid URL" : "missing";
+      }
+    })(),
   };
   const s = db();
   const tables: Record<string, string> = {};
   if (s) {
     for (const t of ["players", "questions", "daily_sets", "theme_weeks", "round_guesses", "plays"]) {
-      const r = await s.from(t).select("*", { count: "exact", head: true });
-      tables[t] = r.error ? `error: ${r.error.message || r.error.code || "unknown"}` : `ok (${r.count ?? 0} rows)`;
+      const r = await s.from(t).select("*", { count: "exact" }).limit(1);
+      tables[t] = r.error ? `error ${r.status}: ${r.error.message || r.error.code || "unknown"}` : `ok (${r.count ?? 0} rows)`;
     }
   }
   return json({ env, tables });
