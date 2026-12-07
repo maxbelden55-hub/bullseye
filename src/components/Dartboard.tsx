@@ -14,6 +14,8 @@ export interface BoardDart {
   flight?: string; // flight colour
   /** Draw a numbered pin instead of a full dart (final results board). */
   pin?: boolean;
+  /** Draw the "typical guess" marker (where other players' median guess landed). */
+  crowd?: boolean;
 }
 
 interface Props {
@@ -96,10 +98,26 @@ export function Dartboard({ darts = [], size = "100%", shakeKey = 0, celebrate, 
         )}
 
         {darts.map((d) => (
-          d.pin ? <Pin key={d.key} dart={d} /> : <Dart key={d.key} dart={d} reduced={reduced} onImpact={onImpact} />
+          d.crowd ? <CrowdMark key={d.key} dart={d} reduced={reduced} /> : d.pin ? <Pin key={d.key} dart={d} /> : <Dart key={d.key} dart={d} reduced={reduced} onImpact={onImpact} />
         ))}
       </svg>
     </motion.div>
+  );
+}
+
+function CrowdMark({ dart, reduced }: { dart: BoardDart; reduced?: boolean }) {
+  return (
+    <g transform={`translate(${dart.x} ${dart.y})`}>
+      <motion.g initial={reduced ? false : { opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.35, delay: 0.25 }}>
+        <title>Typical guess from other players</title>
+        <circle r="7" fill="var(--surface)" fillOpacity="0.9" stroke="var(--ink)" strokeWidth="1.5" strokeDasharray="2.4 1.8" />
+        <g fill="var(--ink)">
+          <circle cx="-2.2" cy="-1.6" r="1.6" />
+          <circle cx="2.2" cy="-1.6" r="1.6" />
+          <path d="M-5 3.6 a2.8 2.6 0 0 1 5.6 0 Z M-0.6 3.6 a2.8 2.6 0 0 1 5.6 0 Z" />
+        </g>
+      </motion.g>
+    </g>
   );
 }
 

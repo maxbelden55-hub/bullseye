@@ -64,6 +64,8 @@ export interface RoundResult {
   timedOut?: boolean;
   /** Time ran out with nothing typed. */
   noGuess?: boolean;
+  /** How everyone else guessed on this daily question (median of other players). */
+  crowd?: { median: number; count: number };
 }
 
 export type Mode = "daily" | "practice";

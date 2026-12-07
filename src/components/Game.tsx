@@ -2,9 +2,9 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { revealAnswer } from "@/lib/api";
+import { client } from "@/lib/client";
 import { SECONDS_PER_QUESTION } from "@/lib/config";
-import { dartPosition, scoreNoGuess, scoreRound } from "@/lib/scoring";
+import { crowdPosition, dartPosition } from "@/lib/scoring";
 import { sfx } from "@/lib/sound";
 import type { GameState } from "@/lib/storage";
 import type { PublicQuestion, RoundResult } from "@/lib/types";
@@ -36,6 +36,7 @@ export function Game({ state, questions, onChange, onFinish, sound, reduced, top
   const [celebrate, setCelebrate] = useState(false);
   const [banner, setBanner] = useState(false);
   const [value, setValue] = useState("");
+  const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const lastTick = useRef(0);
 
@@ -71,8 +72,16 @@ export function Game({ state, questions, onChange, onFinish, sound, reduced, top
         sfx.whoosh();
       }
       const seconds = Math.min(SECONDS_PER_QUESTION, g.timer?.index === g.index ? (Date.now() - g.timer.startedAt) / 1000 : 0);
-      const reveal = await revealAnswer(q.id);
-      const r = { ...(guess === null ? scoreNoGuess(reveal) : scoreRound(guess, reveal)), seconds, ...(timedOut ? { timedOut: true } : {}) };
+      let r: RoundResult;
+      try {
+        r = await client.guess({ mode: g.mode, day: g.mode === "daily" ? g.key : undefined, questionId: q.id, guess, seconds, timedOut });
+      } catch (e) {
+        setError(e instanceof Error && e.message ? e.message : "Couldn't reach the server.");
+        // Brief pause so a lost connection doesn't retry in a tight loop when the clock has run out.
+        setTimeout(() => setPhase("input"), 1500);
+        return;
+      }
+      setError("");
       // Locked in immediately: refreshing mid-flight keeps the answer.
       update({ ...g, results: [...g.results, r] });
       setFlyingKey(`${q.id}-${g.index}`);
@@ -155,9 +164,11 @@ export function Game({ state, questions, onChange, onFinish, sound, reduced, top
       g.results.map((r, i) => {
         const pos = dartPosition(r);
         const key = `${r.id}-${i}`;
-        return { key, ...pos, faded: i < g.index, throwIn: key === flyingKey, flight: i === g.index ? "var(--red)" : "var(--blue)" };
-      }),
-    [g.results, g.index, flyingKey],
+        return { key, ...pos, faded: i < g.index, throwIn: key === flyingKey, flight: i === g.index ? "var(--red)" : "var(--blue)" } as BoardDart;
+      }).concat(
+        phase === "revealed" && current?.crowd ? [{ key: `crowd-${g.index}`, ...crowdPosition(current)!, crowd: true }] : [],
+      ),
+    [g.results, g.index, flyingKey, phase, current],
   );
 
   if (!q) return null;
@@ -235,6 +246,7 @@ export function Game({ state, questions, onChange, onFinish, sound, reduced, top
             value={value}
             setValue={setValue}
             onThrow={(n) => void onThrow(n)}
+            error={error}
             timer={<TimerBar remaining={phase === "input" ? remaining : Math.max(0, remaining)} stopped={phase !== "input"} />}
           />
         )}

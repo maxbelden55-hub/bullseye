@@ -24,9 +24,10 @@ interface Props {
   hardMode: boolean;
   onHardMode: (v: boolean) => void;
   themeName?: string;
+  onLeaderboard?: () => void;
 }
 
-export function Home({ day, number, daily, stats, reduced, friend, onPlay, onPractice, onHelp, onRollover, hardMode, onHardMode, themeName }: Props) {
+export function Home({ day, number, daily, stats, reduced, friend, onPlay, onPractice, onHelp, onRollover, hardMode, onHardMode, themeName, onLeaderboard }: Props) {
   const score = daily?.results.reduce((a, r) => a + r.points, 0) ?? 0;
   const label = daily?.done ? `See today's results · ${score}` : daily && daily.results.length > 0 ? `Continue · round ${Math.min(daily.index + 1, ROUNDS)}/${ROUNDS}` : "Play daily challenge";
   const avg = stats.played ? Math.round(stats.totalScore / stats.played) : 0;
@@ -70,6 +71,11 @@ export function Home({ day, number, daily, stats, reduced, friend, onPlay, onPra
         <button className="btn btn-secondary w-full text-lg" onClick={onPractice}>
           Unlimited practice
         </button>
+        {onLeaderboard && (
+          <button className="btn btn-ghost w-full font-bold underline decoration-dotted underline-offset-4" onClick={onLeaderboard}>
+            Leaderboard
+          </button>
+        )}
         <HardModeToggle on={hardMode} onChange={onHardMode} note={daily && daily.results.length > 0 && !daily.done ? `Today's game is already in ${daily.hard ? "hard" : "normal"} mode.` : undefined} />
         <button className="btn btn-ghost mx-auto text-sm font-semibold text-muted underline decoration-dotted underline-offset-4" onClick={onHelp}>
           How to play

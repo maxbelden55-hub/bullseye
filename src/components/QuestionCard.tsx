@@ -14,9 +14,10 @@ interface Props {
   setValue: (v: string) => void;
   onThrow: (guess: number) => void;
   timer?: ReactNode;
+  error?: string;
 }
 
-export function QuestionCard({ q, disabled, hard, value, setValue, onThrow, timer }: Props) {
+export function QuestionCard({ q, disabled, hard, value, setValue, onThrow, timer, error }: Props) {
   const [invalid, setInvalid] = useState(false);
   const [nudge, setNudge] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -91,6 +92,11 @@ export function QuestionCard({ q, disabled, hard, value, setValue, onThrow, time
         </svg>
         Throw dart
       </button>
+      {error && (
+        <p className="mt-2 text-center text-sm font-semibold text-red" role="alert">
+          {error} Try again.
+        </p>
+      )}
     </motion.section>
   );
 }

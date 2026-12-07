@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { allQuestions, exportAdmin, importAdmin, isBuiltIn, loadAdmin, onAdminChange, saveAdmin, type AdminData } from "@/lib/adminStore";
-import { dailyIds, dailyTheme } from "@/lib/api";
-import { CATEGORIES } from "@/data/questions";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { adminSource } from "@/lib/admin";
+import { adminView, emptyAdmin, type AdminData, type AdminSnapshot, type AdminView } from "@/lib/adminData";
+import { CATEGORY_LIST } from "@/lib/catalog";
 import { ROUNDS } from "@/lib/config";
 import { dayIndex, dayKey, formatChallengeDate, keyForIndex, padNumber } from "@/lib/daily";
 import { formatNumber } from "@/lib/scoring";
@@ -13,27 +13,134 @@ import type { Category, Question } from "@/lib/types";
 import { QuestionEditor } from "./QuestionEditor";
 
 type Tab = "questions" | "schedule" | "themes" | "data";
-const ALL_CATS = Array.from(new Set<Category>([...CATEGORIES, "Population"]));
-
-function useAdmin(): [AdminData, (fn: (a: AdminData) => AdminData) => void] {
-  const [data, setData] = useState<AdminData>(() => loadAdmin());
-  useEffect(() => onAdminChange(() => setData({ ...loadAdmin() })) as () => void, []);
-  return [data, (fn) => saveAdmin(fn(structuredClone(loadAdmin())))];
-}
+const ALL_CATS: Category[] = CATEGORY_LIST;
 
 export default function Admin({ onExit }: { onExit: () => void }) {
+  const [signedIn, setSignedIn] = useState(() => adminSource.isSignedIn());
+  if (!signedIn) return <SignIn onExit={onExit} onDone={() => setSignedIn(true)} />;
+  return (
+    <Editor
+      onExit={onExit}
+      onSignOut={() => {
+        adminSource.signOut();
+        setSignedIn(false);
+      }}
+    />
+  );
+}
+
+function SignIn({ onExit, onDone }: { onExit: () => void; onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mx-auto grid min-h-dvh w-full max-w-[400px] place-items-center px-4">
+      <form
+        className="card w-full p-5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setMsg("");
+          try {
+            await adminSource.signIn(password);
+            onDone();
+          } catch (err) {
+            setMsg(err instanceof Error ? err.message : "Couldn't sign in.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h1 className="text-2xl font-black tracking-tight">Bullseye editor</h1>
+        <p className="mb-3 text-sm text-muted">Enter the editor password (the ADMIN_PASSWORD you set in Vercel).</p>
+        <input type="password" className="field" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label="Password" />
+        {msg && (
+          <p className="mt-2 text-sm font-semibold text-red" role="alert">
+            {msg}
+          </p>
+        )}
+        <div className="mt-3 flex gap-2">
+          <button type="button" className="btn btn-ghost flex-1" onClick={onExit}>
+            Back to game
+          </button>
+          <button className="btn btn-primary flex-1" disabled={busy || !password}>
+            Sign in
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Editor({ onExit, onSignOut }: { onExit: () => void; onSignOut: () => void }) {
   const [tab, setTab] = useState<Tab>("questions");
-  const [data, update] = useAdmin();
+  const [snap, setSnap] = useState<AdminSnapshot | null>(null);
+  const [status, setStatus] = useState<{ kind: "idle" | "saving" | "saved" | "error"; msg?: string }>({ kind: "idle" });
+  const reload = useCallback(() => {
+    adminSource
+      .load()
+      .then(setSnap)
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Couldn't load the editor.";
+        if (!adminSource.isSignedIn()) onSignOut();
+        else setStatus({ kind: "error", msg });
+      });
+  }, [onSignOut]);
+  useEffect(reload, [reload]);
+  const view = useMemo(() => (snap ? adminView(snap) : null), [snap]);
+
+  const update = (fn: (a: AdminData) => AdminData) => {
+    if (!snap) return;
+    const prev = snap;
+    const data = fn(structuredClone(snap.data));
+    setSnap({ ...snap, data });
+    setStatus({ kind: "saving" });
+    adminSource
+      .save(data)
+      .then(() => setStatus({ kind: "saved" }))
+      .catch((e: unknown) => {
+        setSnap(prev);
+        setStatus({ kind: "error", msg: e instanceof Error ? e.message : "Couldn't save." });
+        if (!adminSource.isSignedIn()) onSignOut();
+      });
+  };
+
+  if (!snap || !view) {
+    return (
+      <div className="mx-auto grid min-h-dvh max-w-[460px] place-items-center px-4 text-center">
+        <div>
+          <p className="font-semibold">{status.kind === "error" ? status.msg : "Loading the editor…"}</p>
+          <button className="btn btn-ghost mt-3" onClick={onExit}>
+            Back to game
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const data = snap.data;
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 pb-16">
       <header className="flex flex-wrap items-center justify-between gap-3 py-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight">Bullseye editor</h1>
-          <p className="text-sm text-muted">Create, verify and schedule questions. Changes are saved in this browser until a database is connected; use Data to export them.</p>
+          <p className="text-sm text-muted">
+            Create, verify and schedule questions.{" "}
+            {adminSource.kind === "server" ? "Changes save to the database and reach players within a minute." : "This preview saves changes in this browser only."}
+          </p>
+          <p className="text-xs font-bold" aria-live="polite" style={{ color: status.kind === "error" ? "var(--red)" : "var(--muted)" }}>
+            {status.kind === "saving" ? "Saving…" : status.kind === "saved" ? "All changes saved." : status.kind === "error" ? status.msg : ""}
+          </p>
         </div>
-        <button className="btn btn-secondary" onClick={onExit}>
-          Back to game
-        </button>
+        <div className="flex gap-2">
+          {adminSource.kind === "server" && (
+            <button className="btn btn-ghost" onClick={onSignOut}>
+              Sign out
+            </button>
+          )}
+          <button className="btn btn-secondary" onClick={onExit}>
+            Back to game
+          </button>
+        </div>
       </header>
       <nav className="mb-4 flex flex-wrap gap-1 rounded-full bg-surface p-1" style={{ boxShadow: "var(--shadow)" }}>
         {(["questions", "schedule", "themes", "data"] as Tab[]).map((t) => (
@@ -48,23 +155,23 @@ export default function Admin({ onExit }: { onExit: () => void }) {
           </button>
         ))}
       </nav>
-      {tab === "questions" && <QuestionsTab data={data} update={update} />}
-      {tab === "schedule" && <ScheduleTab data={data} update={update} />}
-      {tab === "themes" && <ThemesTab data={data} update={update} />}
-      {tab === "data" && <DataTab />}
+      {tab === "questions" && <QuestionsTab data={data} update={update} view={view} />}
+      {tab === "schedule" && <ScheduleTab data={data} update={update} view={view} />}
+      {tab === "themes" && <ThemesTab data={data} update={update} view={view} />}
+      {tab === "data" && <DataTab data={data} update={update} view={view} />}
     </div>
   );
 }
 
-type TabProps = { data: AdminData; update: (fn: (a: AdminData) => AdminData) => void };
+type TabProps = { data: AdminData; update: (fn: (a: AdminData) => AdminData) => void; view: AdminView };
 
 /* ───────────── Questions ───────────── */
-function QuestionsTab({ data, update }: TabProps) {
+function QuestionsTab({ data, update, view }: TabProps) {
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState<Category | "all">("all");
   const [status, setStatus] = useState<"all" | "verified" | "unverified" | "approximate" | "retired">("all");
   const [editing, setEditing] = useState<Question | "new" | null>(null);
-  const questions = allQuestions();
+  const questions = view.all;
   const retired = new Set(data.retired);
 
   const rows = questions.filter((q) => {
@@ -80,7 +187,7 @@ function QuestionsTab({ data, update }: TabProps) {
 
   const save = (q: Question, verified: boolean, note: string) => {
     update((a) => {
-      if (isBuiltIn(q.id)) a.edits[q.id] = q;
+      if (view.isBuiltIn(q.id)) a.edits[q.id] = q;
       else {
         const i = a.added.findIndex((x) => x.id === q.id);
         if (i >= 0) a.added[i] = q;
@@ -194,11 +301,11 @@ function QuestionsTab({ data, update }: TabProps) {
 }
 
 /* ───────────── Schedule ───────────── */
-function ScheduleTab({ data, update }: TabProps) {
+function ScheduleTab({ data, update, view }: TabProps) {
   const today = dayIndex(dayKey());
   const [start, setStart] = useState(Math.max(0, today));
   const [picking, setPicking] = useState<number | null>(null);
-  const bank = new Map(allQuestions().map((q) => [q.id, q]));
+  const bank = new Map(view.all.map((q) => [q.id, q]));
   const days = Array.from({ length: 14 }, (_, k) => start + k);
 
   return (
@@ -218,8 +325,8 @@ function ScheduleTab({ data, update }: TabProps) {
         {days.map((d) => {
           const key = keyForIndex(d);
           const pinned = !!data.schedule[key]?.length;
-          const ids = dailyIds(d);
-          const theme = dailyTheme(d);
+          const ids = view.dailyIds(d);
+          const theme = view.dailyTheme(d);
           return (
             <div key={d} className="card p-4">
               <div className="mb-2 flex items-start justify-between gap-2">
@@ -270,7 +377,8 @@ function ScheduleTab({ data, update }: TabProps) {
       {picking !== null && (
         <SetPicker
           title={`Pin questions for #${padNumber(picking + 1)} · ${formatChallengeDate(keyForIndex(picking))}`}
-          initial={dailyIds(picking)}
+          initial={view.dailyIds(picking)}
+          all={view.all}
           onCancel={() => setPicking(null)}
           onSave={(ids) => {
             update((a) => {
@@ -285,10 +393,9 @@ function ScheduleTab({ data, update }: TabProps) {
   );
 }
 
-function SetPicker({ title, initial, onCancel, onSave }: { title: string; initial: string[]; onCancel: () => void; onSave: (ids: string[]) => void }) {
+function SetPicker({ title, initial, all, onCancel, onSave }: { title: string; initial: string[]; all: Question[]; onCancel: () => void; onSave: (ids: string[]) => void }) {
   const [ids, setIds] = useState(initial);
   const [search, setSearch] = useState("");
-  const all = useMemo(() => allQuestions(), []);
   const byId = new Map(all.map((q) => [q.id, q]));
   const s = search.trim().toLowerCase();
   const results = s ? all.filter((q) => !ids.includes(q.id) && (q.question.toLowerCase().includes(s) || q.id.includes(s) || q.category.toLowerCase().includes(s))).slice(0, 30) : [];
@@ -462,7 +569,7 @@ function ThemesTab({ data, update }: TabProps) {
 }
 
 /* ───────────── Data ───────────── */
-function DataTab() {
+function DataTab({ data, update }: TabProps) {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   return (
@@ -473,7 +580,7 @@ function DataTab() {
         <button
           className="btn btn-primary"
           onClick={async () => {
-            const json = exportAdmin();
+            const json = JSON.stringify(data, null, 2);
             const ok = await copyText(json);
             setMsg(ok ? "Copied to clipboard." : "Couldn't copy here, so the JSON is in the Import box. Select it and copy.");
             if (!ok) setText(json);
@@ -484,9 +591,18 @@ function DataTab() {
       </section>
       <section className="card p-4">
         <h2 className="mb-1 text-lg font-black">Import</h2>
-        <p className="mb-3 text-sm text-muted">Paste exported JSON to replace this browser&apos;s editor data.</p>
+        <p className="mb-3 text-sm text-muted">Paste exported JSON to replace all editor data (questions, verifications, pinned days and theme weeks).</p>
         <textarea className="field min-h-40 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="btn btn-secondary mt-2" onClick={() => setMsg(importAdmin(text) ? "Imported." : "That isn't valid editor JSON.")}>
+        <button className="btn btn-secondary mt-2" onClick={() => {
+            try {
+              const v = JSON.parse(text);
+              if (typeof v !== "object" || !v) throw new Error();
+              update(() => ({ ...emptyAdmin(), ...v }));
+              setMsg("Imported.");
+            } catch {
+              setMsg("That isn't valid editor JSON.");
+            }
+          }}>
           Import
         </button>
       </section>

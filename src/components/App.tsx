@@ -3,22 +3,26 @@
 
 import { useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
-import { dailyTheme, getDailyQuestions, getPracticeQuestions, getQuestionsByIds, type PracticeFilter } from "@/lib/api";
-import { challengeNumber, dayIndex, dayKey } from "@/lib/daily";
+import type { PracticeFilter } from "@/lib/api-types";
+import { client } from "@/lib/client";
+import { challengeNumber, dayKey } from "@/lib/daily";
 import { readChallenge } from "@/lib/share";
 import { sfx } from "@/lib/sound";
 import * as store from "@/lib/storage";
 import type { GameState, Settings } from "@/lib/storage";
-import type { PublicQuestion } from "@/lib/types";
+import type { Category, Difficulty, PublicQuestion } from "@/lib/types";
 import { FinalResults } from "./FinalResults";
 import { Game } from "./Game";
 import { Home } from "./Home";
 import { HowToPlay } from "./HowToPlay";
+import { Leaderboard } from "./Leaderboard";
 import { PracticeSetup } from "./PracticeSetup";
 import { TopBar } from "./TopBar";
 import Admin from "./admin/Admin";
 
-type View = "home" | "daily" | "daily-results" | "practice-setup" | "practice" | "practice-results";
+const fetchDaily = (d: string) => client.getDaily(d, false).catch(() => null);
+
+type View = "home" | "daily" | "daily-results" | "practice-setup" | "practice" | "practice-results" | "leaderboard";
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -29,6 +33,10 @@ export default function App() {
   const [help, setHelp] = useState(false);
   const [daily, setDaily] = useState<GameState | null>(null);
   const [dailyQs, setDailyQs] = useState<PublicQuestion[]>([]);
+  const [themeName, setThemeName] = useState<string | undefined>(undefined);
+  const [online, setOnline] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [counts, setCounts] = useState<{ category: Category; difficulty: Difficulty }[] | null>(null);
   const [practice, setPractice] = useState<GameState | null>(null);
   const [practiceQs, setPracticeQs] = useState<PublicQuestion[]>([]);
   const [filter, setFilter] = useState<PracticeFilter>({ categories: [], difficulty: "any" });
@@ -44,9 +52,27 @@ export default function App() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
   const number = day ? challengeNumber(day) : 0;
-  const themeName = day ? dailyTheme(dayIndex(day))?.name : undefined;
 
   useEffect(() => setDay(dayKey()), []);
+
+  // Today's questions come from the server (or the local bank in the preview build).
+  const [dailyLoads, setDailyLoads] = useState(0);
+  const reloadDaily = () => setDailyLoads((n) => n + 1);
+  useEffect(() => {
+    if (!day) return;
+    let live = true;
+    void fetchDaily(day).then((p) => {
+      if (!live) return;
+      if (!p) return setLoadError("Couldn't load today's challenge. Check your connection and try again.");
+      setDailyQs(p.questions);
+      setThemeName(p.theme ?? undefined);
+      setOnline(p.online);
+      setLoadError("");
+    });
+    return () => {
+      live = false;
+    };
+  }, [day, dailyLoads]);
 
   // Load everything from local storage after mount (avoids hydration mismatches).
   useEffect(() => {
@@ -61,7 +87,6 @@ export default function App() {
     setSystemDark(mq.matches);
     const onMq = (e: MediaQueryListEvent) => setSystemDark(e.matches);
     mq.addEventListener("change", onMq);
-    void getDailyQuestions(day).then(setDailyQs);
     if (!s.seenHowTo) setHelp(true);
     setReady(true);
     return () => mq.removeEventListener("change", onMq);
@@ -93,14 +118,25 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const playDaily = () => {
+  const playDaily = async () => {
     if (settings.sound) sfx.unlock();
     const existing = store.loadDaily(day);
+    let qs = dailyQs;
+    if (!qs.length) {
+      const p = await fetchDaily(day);
+      if (p) {
+        qs = p.questions;
+        setDailyQs(qs);
+        setOnline(p.online);
+        setLoadError("");
+      }
+    }
     if (existing?.done) {
       setDaily(existing);
       return go("daily-results");
     }
-    const g: GameState = existing ?? { mode: "daily", key: day, number, ids: dailyQs.map((q) => q.id), results: [], index: 0, done: false, hard: settings.hardMode };
+    if (!qs.length) return;
+    const g: GameState = existing ?? { mode: "daily", key: day, number, ids: qs.map((q) => q.id), results: [], index: 0, done: false, hard: settings.hardMode };
     if (!existing) store.saveDaily(g);
     setDaily(g);
     go("daily");
@@ -109,16 +145,33 @@ export default function App() {
   const openPractice = async () => {
     const saved = store.loadPracticeGame();
     if (saved && !saved.done && saved.results.length > 0) {
-      setPracticeQs(await getQuestionsByIds(saved.ids));
-      setPractice(saved);
-      return go("practice");
+      try {
+        setPracticeQs(await client.getQuestions(saved.ids, false));
+        setPractice(saved);
+        return go("practice");
+      } catch {
+        // fall through to a fresh practice round
+      }
     }
+    openSetup();
+  };
+
+  const openSetup = () => {
     go("practice-setup");
+    if (!counts) void client.practiceCounts().then(setCounts).catch(() => setCounts([]));
   };
 
   const startPractice = async () => {
     if (settings.sound) sfx.unlock();
-    const qs = await getPracticeQuestions(filter, store.loadRecent());
+    let qs: PublicQuestion[];
+    try {
+      qs = await client.getPractice(filter, store.loadRecent(), false);
+    } catch {
+      setLoadError("Couldn't load practice questions. Check your connection and try again.");
+      return;
+    }
+    if (!qs.length) return;
+    setLoadError("");
     const g: GameState = { mode: "practice", key: `p${Date.now()}`, ids: qs.map((q) => q.id), results: [], index: 0, done: false, hard: settings.hardMode };
     store.pushRecent(g.ids);
     store.savePracticeGame(g);
@@ -152,7 +205,8 @@ export default function App() {
         onExit={() => {
           history.replaceState(null, "", window.location.pathname + window.location.search);
           setAdmin(false);
-          void getDailyQuestions(day).then(setDailyQs);
+          setCounts(null);
+          reloadDaily();
         }}
       />
     );
@@ -214,7 +268,19 @@ export default function App() {
               hardMode={settings.hardMode}
               themeName={themeName}
               onHardMode={(v) => updateSettings({ hardMode: v })}
+              onLeaderboard={online ? () => go("leaderboard") : undefined}
             />
+          )}
+          {loadError && view !== "daily" && (
+            <p className="mt-3 rounded-2xl bg-surface p-3 text-center text-sm font-semibold text-red" role="alert">
+              {loadError}
+            </p>
+          )}
+          {view === "leaderboard" && (
+            <div className="space-y-3">
+              <h1 className="text-center text-3xl font-black tracking-tight">Leaderboard</h1>
+              <Leaderboard day={day} />
+            </div>
           )}
           {view === "daily-results" && daily && (
             <FinalResults
@@ -223,7 +289,9 @@ export default function App() {
               results={daily.results}
               questions={dailyQs}
               dailyStats={dailyStats}
-              onPractice={() => go("practice-setup")}
+              onPractice={openSetup}
+              day={daily.key}
+              online={online}
               onHome={() => go("home")}
               reduced={reduced}
               friendScore={friend && friend.number === (daily.number ?? number) ? friend.score : null}
@@ -231,7 +299,7 @@ export default function App() {
               themeName={themeName}
             />
           )}
-          {view === "practice-setup" && <PracticeSetup filter={filter} setFilter={setFilter} stats={practiceStats} onStart={startPractice} hardMode={settings.hardMode} onHardMode={(v) => updateSettings({ hardMode: v })} />}
+          {view === "practice-setup" && <PracticeSetup counts={counts} filter={filter} setFilter={setFilter} stats={practiceStats} onStart={startPractice} hardMode={settings.hardMode} onHardMode={(v) => updateSettings({ hardMode: v })} />}
           {view === "practice-results" && practice && (
             <FinalResults
               mode="practice"

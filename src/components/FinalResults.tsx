@@ -1,7 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { client, type FinishResponse } from "@/lib/client";
 import { MAX_SCORE, rankFor } from "@/lib/config";
 import { padNumber } from "@/lib/daily";
 import { dartPosition, formatNumber } from "@/lib/scoring";
@@ -10,6 +11,7 @@ import type { DailyStats, PracticeStats } from "@/lib/storage";
 import type { PublicQuestion, RoundResult } from "@/lib/types";
 import { Countdown } from "./Countdown";
 import { Dartboard } from "./Dartboard";
+import { Leaderboard } from "./Leaderboard";
 import { ZoneDot } from "./ProgressDots";
 import { formatAnswer } from "./ScoreReveal";
 import { ShareImageModal } from "./ShareImage";
@@ -28,15 +30,36 @@ interface Props {
   friendScore?: number | null;
   hard?: boolean;
   themeName?: string;
+  /** Daily only: the challenge date, and whether shared scores are available. */
+  day?: string;
+  online?: boolean;
 }
 
-export function FinalResults({ mode, number, results, questions, dailyStats, practiceStats, onPractice, onHome, reduced, friendScore, hard, themeName }: Props) {
+export function FinalResults({ mode, number, results, questions, dailyStats, practiceStats, onPractice, onHome, reduced, friendScore, hard, themeName, day, online }: Props) {
   const score = results.reduce((a, r) => a + r.points, 0);
   const rank = rankFor(Math.round((score / Math.max(1, results.length * 100)) * MAX_SCORE));
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
   const [imageOpen, setImageOpen] = useState(false);
   const imageOpts = useMemo(() => ({ results, number, practice: mode === "practice", hard, theme: themeName, url: siteUrl() }), [results, number, mode, hard, themeName]);
   const text = useMemo(() => shareText({ number, results, practice: mode === "practice", hard, theme: themeName }), [number, results, mode, hard, themeName]);
+  const [finish, setFinish] = useState<FinishResponse | null>(null);
+  const [boardKey, setBoardKey] = useState(0);
+  const social = mode === "daily" && !!online && !!day;
+  useEffect(() => {
+    if (!social) return;
+    let live = true;
+    client
+      .finishDaily(day!, !!hard)
+      .then((f) => {
+        if (!live) return;
+        setFinish(f);
+        setBoardKey((k) => k + 1);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [social, day, hard]);
   const qById = new Map(questions.map((q) => [q.id, q]));
 
   const darts = results.map((r, i) => ({ key: `${r.id}-${i}`, ...dartPosition(r), label: i + 1, pin: true }));
@@ -90,6 +113,22 @@ export function FinalResults({ mode, number, results, questions, dailyStats, pra
           </div>
         )}
 
+        {finish && (
+          <div className="mt-3 rounded-2xl bg-bg px-4 py-3">
+            {finish.percentile === null ? (
+              <div className="text-base font-black">You&apos;re the first to finish today!</div>
+            ) : (
+              <div className="text-base font-black">
+                You beat <span className="text-red">{finish.percentile}%</span> of players today
+              </div>
+            )}
+            <div className="text-xs font-semibold text-muted">
+              #{finish.rank} of {finish.players} player{finish.players === 1 ? "" : "s"} so far
+              {finish.score !== score ? ` · official score ${finish.score}` : ""}
+            </div>
+          </div>
+        )}
+
         <div className="mx-auto mt-4 w-full max-w-[290px]">
           <Dartboard darts={darts} reduced title="All your darts, numbered by round" />
         </div>
@@ -119,6 +158,8 @@ export function FinalResults({ mode, number, results, questions, dailyStats, pra
       </motion.section>
 
       <ShareImageModal open={imageOpen} onClose={() => setImageOpen(false)} opts={imageOpts} text={text} />
+
+      {social && <Leaderboard day={day!} refreshKey={boardKey} />}
 
       {stats.length > 0 && (
         <section className="card p-4">

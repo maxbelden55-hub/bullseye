@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Verification } from "@/lib/adminStore";
+import type { Verification } from "@/lib/adminData";
 import { makeRange } from "@/lib/range";
 import { formatNumber, pointsFor } from "@/lib/scoring";
 import type { Category, Difficulty, Question } from "@/lib/types";

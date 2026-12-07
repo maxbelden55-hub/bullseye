@@ -54,6 +54,17 @@ export function ScoreReveal({ q, r, isLast, onNext, reduced }: { q: PublicQuesti
         </div>
       </dl>
 
+      {r.crowd && (
+        <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold">
+          <svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true">
+            <circle r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.4 1.8" />
+          </svg>
+          <span>
+            Typical guess: {q.prefix ?? ""}
+            {formatNumber(r.crowd.median)} <span className="font-normal text-muted">({r.crowd.count === 1 ? "1 other player" : `${formatNumber(r.crowd.count)} other players`})</span>
+          </span>
+        </p>
+      )}
       {r.seconds !== undefined && (
         <p className="mt-2 text-xs font-semibold text-muted">
           {r.timedOut ? (r.noGuess ? "The clock ran out before you threw." : "The clock ran out, so your typed guess was thrown.") : `Thrown in ${r.seconds.toFixed(1)}s`}

@@ -1,33 +1,14 @@
 /**
- * Question bank + editorial data. Today the editor's changes live in this browser's localStorage
- * and can be exported as JSON; the same shape maps onto database tables (questions, verifications,
- * schedule, theme_weeks) when a backend is added.
+ * Browser-only editor storage, used by the single-file preview (no server). Edits live in
+ * localStorage. The deployed site saves to the database instead (see lib/admin/remote.ts).
  */
 import { QUESTIONS } from "@/data/questions";
-import type { ThemeWeek } from "./themes";
+import { emptyAdmin as empty, type AdminData, type Verification } from "./adminData";
 import type { Question } from "./types";
 
-export interface Verification {
-  at: string; // ISO date
-  by?: string;
-  note?: string;
-}
-
-export interface AdminData {
-  /** Field changes to built-in questions, by id. */
-  edits: Record<string, Partial<Question>>;
-  /** Questions created in the editor. */
-  added: Question[];
-  /** Built-in or added questions taken out of rotation. */
-  retired: string[];
-  verified: Record<string, Verification>;
-  /** Hand-picked question ids for specific dates (YYYY-MM-DD). */
-  schedule: Record<string, string[]>;
-  themeWeeks: ThemeWeek[];
-}
+export type { AdminData, Verification };
 
 const KEY = "bullseye:v1:admin";
-const empty = (): AdminData => ({ edits: {}, added: [], retired: [], verified: {}, schedule: {}, themeWeeks: [] });
 
 let cache: AdminData | null = null;
 let bankCache: Question[] | null = null;

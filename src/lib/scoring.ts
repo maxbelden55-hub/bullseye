@@ -89,3 +89,11 @@ export function formatError(e: number): string {
   if (e >= 10000) return ">9,999%";
   return `${Math.round(e)}%`;
 }
+
+/** Where the other players' typical (median) guess lands on the board. */
+export function crowdPosition(r: Pick<RoundResult, "id" | "answer"> & { crowd?: { median: number } }): { x: number; y: number } | null {
+  if (!r.crowd) return null;
+  const guess = r.crowd.median;
+  const points = pointsFor(guess, r.answer);
+  return dartPosition({ id: `${r.id}:crowd`, guess, exact: guess === r.answer, zone: zoneFor(points), error: percentError(guess, r.answer) });
+}
