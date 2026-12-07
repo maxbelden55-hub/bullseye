@@ -25,7 +25,7 @@ Set `NEXT_PUBLIC_SITE_URL` to the public URL so share text links to it.
 - `src/components/` — Dartboard, Dart, QuestionCard, NumberInput, ScoreReveal, ProgressDots, FinalResults, Stats, Countdown, HowToPlay, Home, PracticeSetup, App.
 
 ## Daily schedule
-Challenge #1 is a curated set. After that, each cycle is a seeded shuffle of the bank split into days of 7 with as many categories per day as possible (max 2 hard), so nothing repeats within a cycle (questions don't repeat for at least 3 weeks). Add `CURATED` entries in `api.ts` to hand-schedule a day.
+Challenge #1 is a curated set. Other days are built in order from #1: on theme days 4 of the 7 questions come from the theme, the rest spread across categories (max 2 hard), always taking the least recently used questions, so nothing repeats within 3 weeks. Editors can pin a set for any date at `#admin`; built-in pins live in `CURATED` in `src/lib/api.ts`.
 
 ## Gameplay extras
 - 30-second timer per question (`SECONDS_PER_QUESTION` in `src/lib/config.ts`); the clock survives refreshes.
