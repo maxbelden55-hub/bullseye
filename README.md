@@ -16,7 +16,7 @@ npm run build:preview  # single self-contained HTML file in dist-preview/ (for q
 Set `NEXT_PUBLIC_SITE_URL` to the public URL so share text links to it.
 
 ## Where things live
-- `src/data/questions.ts` + `questions-more.ts` — question bank (272 questions across 12 categories, each with answer, unit, category, difficulty, fact, source, approximation flag).
+- `src/data/questions*.ts` — question bank (420 questions across 12 categories, each with answer, unit, category, difficulty, fact, source, approximation flag).
 - `src/lib/range.ts` — builds each question's answer range: wide, usually starting at 0, with the answer at a varied (never central) position. Hidden in hard mode.
 - `src/lib/api.ts` — game service: daily selection, practice selection, answer reveal. All async, so it can be swapped for a server/Supabase implementation without UI changes.
 - `src/lib/scoring.ts` — scoring, zones, dart placement (distance from centre = percentage error).
@@ -25,7 +25,7 @@ Set `NEXT_PUBLIC_SITE_URL` to the public URL so share text links to it.
 - `src/components/` — Dartboard, Dart, QuestionCard, NumberInput, ScoreReveal, ProgressDots, FinalResults, Stats, Countdown, HowToPlay, Home, PracticeSetup, App.
 
 ## Daily schedule
-Challenge #1 is a curated set. After that, each cycle is a seeded shuffle of the bank split into days of 7 with as many categories per day as possible (max 2 hard), so nothing repeats within a cycle (~38 days at 272 questions). Add `CURATED` entries in `api.ts` to hand-schedule a day.
+Challenge #1 is a curated set. After that, each cycle is a seeded shuffle of the bank split into days of 7 with as many categories per day as possible (max 2 hard), so nothing repeats within a cycle (questions don't repeat for at least 3 weeks). Add `CURATED` entries in `api.ts` to hand-schedule a day.
 
 ## Gameplay extras
 - 30-second timer per question (`SECONDS_PER_QUESTION` in `src/lib/config.ts`); the clock survives refreshes.

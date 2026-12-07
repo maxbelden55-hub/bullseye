@@ -1,5 +1,6 @@
 import type { Question } from "@/lib/types";
 import { MORE_QUESTIONS } from "./questions-more";
+import { EXTRA_QUESTIONS } from "./questions-extra";
 
 /**
  * Bullseye question bank.
@@ -182,7 +183,7 @@ export const QUESTIONS: Question[] = [
     question: "How many bones are in one human hand, including the wrist?", answer: 27, unit: "bones",
     fact: "Your hands and feet together hold more than half the bones in your body.",
     source: { name: "Cleveland Clinic", url: "https://my.clevelandclinic.org/health/body/24596-hand" } }),
-  q({ id: "hb-water", category: "Human body", difficulty: "easy", approximate: true,
+  q({ id: "hb-body-water", category: "Human body", difficulty: "easy", approximate: true,
     question: "What percentage of an adult human body is water?", answer: 60, unit: "%",
     fact: "Your brain and heart are about 73% water.",
     source: { name: "U.S. Geological Survey", url: "https://www.usgs.gov/special-topics/water-science-school/science/water-you-water-and-human-body" } }),
@@ -458,6 +459,6 @@ export const QUESTIONS: Question[] = [
     source: { name: "USDA", url: "https://www.fns.usda.gov/tn/measurement-conversions" } }),
 ];
 
-QUESTIONS.push(...MORE_QUESTIONS);
+QUESTIONS.push(...MORE_QUESTIONS, ...EXTRA_QUESTIONS);
 
 export const CATEGORIES = Array.from(new Set(QUESTIONS.map((x) => x.category)));
