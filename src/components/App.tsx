@@ -64,6 +64,13 @@ export default function App() {
     void fetchDaily(day).then((p) => {
       if (!live) return;
       if (!p) return setLoadError("Couldn't load today's challenge. Check your connection and try again.");
+      // If the editor swapped this day's questions, start fresh with the new set.
+      const saved = store.loadDaily(day);
+      if (saved && saved.ids.join() !== p.questions.map((q) => q.id).join()) {
+        store.forgetDaily(day);
+        setDaily(null);
+        setDailyStats(store.loadDailyStats(day));
+      }
       setDailyQs(p.questions);
       setThemeName(p.theme ?? undefined);
       setOnline(p.online);

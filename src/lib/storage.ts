@@ -106,6 +106,23 @@ export function recordDaily(day: string, number: number, results: RoundResult[])
   return s;
 }
 
+/** The day's question set was changed by the editor: drop the old game and its stats entry so the new set can be played. */
+export function forgetDaily(day: string) {
+  remove(`daily:${day}`);
+  const s = read("stats:daily", emptyDaily);
+  const h = s.history.find((x) => x.day === day);
+  if (!h) return;
+  s.history = s.history.filter((x) => x.day !== day);
+  s.played = Math.max(0, s.played - 1);
+  s.totalScore = Math.max(0, s.totalScore - h.score);
+  s.best = s.history.reduce((m, x) => Math.max(m, x.score), 0);
+  if (s.lastCompletedDay === day) {
+    s.lastCompletedDay = s.history.at(-1)?.day ?? null;
+    s.currentStreak = Math.max(0, s.currentStreak - 1);
+  }
+  write("stats:daily", s);
+}
+
 export function recordPractice(results: RoundResult[]): PracticeStats {
   const s = loadPracticeStats();
   const score = results.reduce((a, r) => a + r.points, 0);
