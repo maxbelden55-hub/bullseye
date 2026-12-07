@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bullseye
 
-## Getting Started
+A daily numerical trivia and estimation game. Seven questions a day, each guess thrown as a dart.
+Score = max(0, 100 − percentage error) per question, 700 max.
 
-First, run the development server:
+## Stack
+Next.js (App Router) · React · TypeScript · Tailwind CSS v4 · Framer Motion. SVG dartboard.
 
+## Run
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev            # http://localhost:3000
+npm run build          # production build
+npm run build:preview  # single self-contained HTML file in dist-preview/ (for quick sharing)
 ```
+Set `NEXT_PUBLIC_SITE_URL` to the public URL so share text links to it.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Where things live
+- `src/data/questions.ts` + `questions-more.ts` — question bank (272 questions across 12 categories, each with answer, unit, category, difficulty, fact, source, approximation flag).
+- `src/lib/range.ts` — builds each question's answer range: wide, usually starting at 0, with the answer at a varied (never central) position. Hidden in hard mode.
+- `src/lib/api.ts` — game service: daily selection, practice selection, answer reveal. All async, so it can be swapped for a server/Supabase implementation without UI changes.
+- `src/lib/scoring.ts` — scoring, zones, dart placement (distance from centre = percentage error).
+- `src/lib/daily.ts` — challenge numbering (#1 = 2026-12-07) and the local-midnight reset.
+- `src/lib/storage.ts` — local persistence: in-progress games, daily/practice stats, streaks, settings.
+- `src/components/` — Dartboard, Dart, QuestionCard, NumberInput, ScoreReveal, ProgressDots, FinalResults, Stats, Countdown, HowToPlay, Home, PracticeSetup, App.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Daily schedule
+Challenge #1 is a curated set. After that, each cycle is a seeded shuffle of the bank split into days of 7 with as many categories per day as possible (max 2 hard), so nothing repeats within a cycle (~38 days at 272 questions). Add `CURATED` entries in `api.ts` to hand-schedule a day.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Gameplay extras
+- 30-second timer per question (`SECONDS_PER_QUESTION` in `src/lib/config.ts`); the clock survives refreshes.
+- Hard mode (no ranges), image share card (`src/lib/shareImage.ts`), theme days (`src/lib/themes.ts`).
 
-## Learn More
+## Editor
+Open the site with `#admin` on the end of the URL. It lists, searches, edits, creates, retires and verifies questions, pins sets for specific dates, and schedules theme weeks. Until a backend exists, changes are kept in that browser's localStorage (`src/lib/adminStore.ts`) and can be exported/imported as JSON. There is no login yet, so it must move behind real auth before launch.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Not yet built (next phases)
+- Server-side scoring and answer storage (answers currently ship in the client bundle).
+- Accounts/usernames, leaderboards, percentiles.
+- Server-side storage for the editor, plus login.
+- Percentile ("you beat X% of players") and average-guess markers, which need shared results.
