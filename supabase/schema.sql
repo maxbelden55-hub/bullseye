@@ -65,3 +65,9 @@ alter table daily_sets enable row level security;
 alter table theme_weeks enable row level security;
 alter table round_guesses enable row level security;
 alter table plays enable row level security;
+
+-- Newer Supabase projects don't grant table access automatically. The server key (service_role)
+-- gets full access; the public anon/authenticated roles get none.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on players, questions, daily_sets, theme_weeks, round_guesses, plays to service_role;
+revoke all on players, questions, daily_sets, theme_weeks, round_guesses, plays from anon, authenticated;
