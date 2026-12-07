@@ -34,7 +34,17 @@ export async function POST(req: Request) {
     const s = db();
     if (!s || !isUuid(a.playerId)) return json({ ...score(q, guess), seconds, ...(timedOut ? { timedOut } : {}) } satisfies RoundResult);
 
-    const playerId = a.playerId;
+    try {
+      return json(await recordDaily(s, day, a.playerId, q, guess, seconds, timedOut));
+    } catch (e) {
+      console.error("Bullseye: couldn't record the throw.", e);
+      return json({ ...score(q, guess), seconds, ...(timedOut ? { timedOut } : {}) } satisfies RoundResult);
+    }
+  });
+}
+
+async function recordDaily(s: NonNullable<ReturnType<typeof db>>, day: string, playerId: string, q: Question, guess: number | null, seconds: number, timedOut: boolean): Promise<RoundResult> {
+  {
     must(await s.from("players").upsert({ id: playerId }, { onConflict: "id", ignoreDuplicates: true }));
     const first = score(q, guess);
     must(
@@ -49,11 +59,11 @@ export async function POST(req: Request) {
     const storedGuess = stored.guess === null ? null : Number(stored.guess);
     const r = storedGuess === guess ? first : score(q, storedGuess);
     const crowd = await crowdFor(day, q.id, playerId);
-    return json({
+    return {
       ...r,
       seconds: stored.seconds ?? seconds,
       ...(timedOut || storedGuess === null ? { timedOut: true } : {}),
       ...(crowd ? { crowd } : {}),
-    } satisfies RoundResult);
-  });
+    };
+  }
 }

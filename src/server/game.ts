@@ -40,7 +40,7 @@ export async function gameState(): Promise<State> {
   const pinnedDays = new Set<string>();
   let themeWeeks: ThemeWeek[] = [];
   const s = db();
-  if (s) {
+  if (s) try {
     const [rows, sets, weeks] = await Promise.all([
       s.from("questions").select("id,data,retired,verified_at,verified_note"),
       s.from("daily_sets").select("day,ids,pinned"),
@@ -52,6 +52,9 @@ export async function gameState(): Promise<State> {
       if (r.pinned) pinnedDays.add(r.day);
     }
     themeWeeks = (must(weeks) as { data: ThemeWeek }[]).map((w) => w.data);
+  } catch (e) {
+    // Database unreachable or misconfigured: keep the game running on the built-in questions.
+    console.error("Bullseye: database read failed, using built-in questions.", e);
   }
   const bank = [...all.values()].filter((q) => !q.retired).map(({ retired: _r, verifiedAt: _v, verifiedNote: _n, ...q }) => (void _r, void _v, void _n, q));
   state = { at: Date.now(), bank, all, pins, pinnedDays, themeWeeks, scheduler: new Scheduler(bank, pins, themeWeeks) };
@@ -75,13 +78,15 @@ export async function dailySet(day: string): Promise<{ ids: string[]; theme: str
   if (st.pins[day]) return { ids: st.pins[day], theme };
   const ids = st.scheduler.dayIds(index);
   const s = db();
-  if (s) {
+  if (s) try {
     await s.from("daily_sets").upsert({ day, ids, pinned: false }, { onConflict: "day", ignoreDuplicates: true });
     const row = must(await s.from("daily_sets").select("ids").eq("day", day).maybeSingle()) as { ids: string[] } | null;
     if (row) {
       st.pins[day] = row.ids;
       return { ids: row.ids, theme };
     }
+  } catch (e) {
+    console.error("Bullseye: couldn't freeze the daily set.", e);
   }
   return { ids, theme };
 }
